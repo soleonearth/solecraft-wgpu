@@ -4,28 +4,14 @@ use winit::{
     application::ApplicationHandler,
     event::{KeyEvent, WindowEvent},
     event_loop::ActiveEventLoop,
-    keyboard::{KeyCode, PhysicalKey},
+    keyboard::PhysicalKey,
     window::{Window, WindowId},
 };
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
-pub struct State {
-    window: Arc<Window>,
-}
-
-impl State {
-    pub async fn new(window: Arc<Window>) -> Self {
-        Self { window }
-    }
-
-    pub fn resize(&mut self, _width: u32, _height: u32) {}
-
-    pub fn render(&mut self) {
-        self.window.request_redraw();
-    }
-}
+use crate::state::State;
 
 pub struct App {
     #[cfg(target_arch = "wasm32")]
@@ -70,14 +56,19 @@ impl ApplicationHandler<State> for App {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.state = Some(pollster::block_on(State::new(window)))
+            self.state =
+                Some(pollster::block_on(State::new(window)).expect("Failed to create canvas"))
         }
 
         #[cfg(target_arch = "wasm32")]
         {
             if let Some(proxy) = self.proxy.take() {
                 wasm_bindgen_futures::spawn_local(async move {
-                    assert!(proxy.send_event(State::new(window).await).is_ok());
+                    assert!(
+                        proxy
+                            .send_event(State::new(window).await.expect("Faield to create canvas"))
+                            .is_ok()
+                    );
                 });
             }
         }
@@ -109,7 +100,13 @@ impl ApplicationHandler<State> for App {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => state.resize(size.width, size.height),
-            WindowEvent::RedrawRequested => state.render(),
+            WindowEvent::RedrawRequested => {
+                state.update();
+                if let Err(e) = state.render() {
+                    tracing::error!(?e);
+                    event_loop.exit();
+                }
+            }
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
@@ -118,10 +115,7 @@ impl ApplicationHandler<State> for App {
                         ..
                     },
                 ..
-            } => match (code, key_state.is_pressed()) {
-                (KeyCode::Escape, true) => event_loop.exit(),
-                _ => {}
-            },
+            } => state.handle_key(event_loop, code, key_state.is_pressed()),
             _ => {}
         };
     }

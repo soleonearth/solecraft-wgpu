@@ -1,4 +1,5 @@
 mod app;
+mod state;
 
 use tracing_subscriber::{EnvFilter, FmtSubscriber};
 use winit::event_loop::EventLoop;
