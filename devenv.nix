@@ -1,4 +1,4 @@
-{
+{ pkgs, ... }: {
   languages.rust = {
     enable = true;
     toolchainFile = ./rust-toolchain.toml;
@@ -13,4 +13,10 @@
     rustfmt.enable = true;
     clippy.enable = true;
   };
+
+  packages = with pkgs; [
+    nixfmt
+    wasm-pack
+    wasm-bindgen-cli_0_2_130
+  ];
 }
