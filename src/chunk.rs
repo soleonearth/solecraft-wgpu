@@ -133,7 +133,7 @@ impl ChunkSection {
                                     y as f32 + corner[1],
                                     z as f32 + corner[2],
                                 ],
-                                color: *normal,
+                                normal: *normal,
                             });
                         }
 
