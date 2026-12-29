@@ -1,105 +1,26 @@
-use std::{mem, sync::Arc};
+use std::sync::Arc;
 
-use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use wgpu::{
-    Backends, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout,
-    BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingType, BlendState, Buffer,
-    BufferAddress, BufferBindingType, BufferUsages, ColorTargetState, ColorWrites,
-    CommandEncoderDescriptor, Device, DeviceDescriptor, ExperimentalFeatures, Face, Features,
-    FragmentState, FrontFace, IndexFormat, Instance, InstanceDescriptor, Limits, LoadOp,
-    MultisampleState, Operations, PipelineCompilationOptions, PipelineLayoutDescriptor,
-    PolygonMode, PowerPreference, PrimitiveState, PrimitiveTopology, Queue, QueueDescriptor,
-    RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
-    RequestAdapterOptions, ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, Surface,
-    SurfaceColorSpace, SurfaceConfiguration, TextureUsages, TextureViewDescriptor, Trace,
-    VertexAttribute, VertexBufferLayout, VertexFormat, VertexState, VertexStepMode,
+    Backends, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor,
+    BindGroupLayoutEntry, BindingType, BlendState, Buffer, BufferBindingType, BufferUsages,
+    ColorTargetState, ColorWrites, CommandEncoderDescriptor, Device, DeviceDescriptor,
+    ExperimentalFeatures, Face, Features, FragmentState, FrontFace, Instance, InstanceDescriptor,
+    Limits, LoadOp, MultisampleState, Operations, PipelineCompilationOptions,
+    PipelineLayoutDescriptor, PolygonMode, PowerPreference, PrimitiveState, PrimitiveTopology,
+    Queue, QueueDescriptor, RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline,
+    RenderPipelineDescriptor, RequestAdapterOptions, ShaderModuleDescriptor, ShaderSource,
+    ShaderStages, StoreOp, Surface, SurfaceColorSpace, SurfaceConfiguration, TextureUsages,
+    TextureViewDescriptor, Trace, VertexState,
     util::{BufferInitDescriptor, DeviceExt},
 };
 use winit::{event_loop::ActiveEventLoop, keyboard::KeyCode, window::Window};
 
-use crate::camera::{Camera, CameraController, CameraUniform};
-
-#[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
-struct Vertex {
-    position: [f32; 3],
-    color: [f32; 3],
-}
-
-impl Vertex {
-    fn desc() -> VertexBufferLayout<'static> {
-        VertexBufferLayout {
-            array_stride: mem::size_of::<Vertex>() as BufferAddress,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &[
-                VertexAttribute {
-                    offset: 0,
-                    shader_location: 0,
-                    format: VertexFormat::Float32x3,
-                },
-                VertexAttribute {
-                    offset: mem::size_of::<[f32; 3]>() as BufferAddress,
-                    shader_location: 1,
-                    format: VertexFormat::Float32x3,
-                },
-            ],
-        }
-    }
-}
-
-const VERTICES: &[Vertex] = &[
-    // Front face
-    Vertex {
-        position: [-0.5, -0.5, 0.5],
-        color: [1.0, 0.0, 0.0],
-    },
-    Vertex {
-        position: [0.5, -0.5, 0.5],
-        color: [0.0, 1.0, 0.0],
-    },
-    Vertex {
-        position: [0.5, 0.5, 0.5],
-        color: [0.0, 0.0, 1.0],
-    },
-    Vertex {
-        position: [-0.5, 0.5, 0.5],
-        color: [1.0, 1.0, 0.0],
-    },
-    // Back face
-    Vertex {
-        position: [-0.5, -0.5, -0.5],
-        color: [1.0, 0.0, 0.0],
-    },
-    Vertex {
-        position: [0.5, -0.5, -0.5],
-        color: [0.0, 1.0, 1.0],
-    },
-    Vertex {
-        position: [0.5, 0.5, -0.5],
-        color: [1.0, 1.0, 1.0],
-    },
-    Vertex {
-        position: [-0.5, 0.5, -0.5],
-        color: [0.5, 0.5, 0.5],
-    },
-];
-
-#[rustfmt::skip]
-const INDICES: &[u16] = &[
-    // Front
-    0, 1, 2, 0, 2, 3,
-    // Back
-    5, 4, 7, 5, 7, 6,
-    // Left
-    4, 0, 3, 4, 3, 7,
-    // Right
-    1, 5, 6, 1, 6, 2,
-    // Top
-    3, 2, 6, 3, 6, 7,
-    // Bottom
-    4, 5, 1, 4, 1, 0,
-];
+use crate::{
+    camera::{Camera, CameraController, CameraUniform},
+    chunk::ChunkSection,
+    mesh::{DrawMesh, Mesh, Vertex},
+};
 
 pub struct State {
     surface: Surface<'static>,
@@ -109,9 +30,7 @@ pub struct State {
     is_surface_configured: bool,
     pub window: Arc<Window>,
     render_pipeline: RenderPipeline,
-    vertex_buffer: Buffer,
-    index_buffer: Buffer,
-    num_indices: u32,
+    mesh: Mesh,
     camera: Camera,
     camera_controller: CameraController,
     camera_uniform: CameraUniform,
@@ -277,17 +196,8 @@ impl State {
             cache: None,
         });
 
-        let vertex_buffer = device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("Vertex Buffer"),
-            contents: bytemuck::cast_slice(VERTICES),
-            usage: BufferUsages::VERTEX,
-        });
-        let index_buffer = device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("Index Buffer"),
-            contents: bytemuck::cast_slice(INDICES),
-            usage: BufferUsages::INDEX,
-        });
-        let num_indices = INDICES.len() as u32;
+        let chunk = ChunkSection::new();
+        let mesh = chunk.mesh(&device);
 
         Ok(Self {
             surface,
@@ -297,9 +207,7 @@ impl State {
             is_surface_configured: false,
             window,
             render_pipeline,
-            vertex_buffer,
-            index_buffer,
-            num_indices,
+            mesh,
             camera,
             camera_controller,
             camera_uniform,
@@ -341,13 +249,6 @@ impl State {
         }
 
         self.camera_controller.handle_key(code, is_pressed);
-    }
-
-    pub fn update_geometry(&mut self, vertices: &[Vertex], indices: &[u16]) {
-        self.queue
-            .write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(vertices));
-        self.queue
-            .write_buffer(&self.index_buffer, 0, bytemuck::cast_slice(indices));
     }
 
     pub fn update(&mut self) {
@@ -418,9 +319,7 @@ impl State {
 
             render_pass.set_pipeline(&self.render_pipeline);
             render_pass.set_bind_group(0, &self.camera_bind_group, &[]);
-            render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            render_pass.set_index_buffer(self.index_buffer.slice(..), IndexFormat::Uint16);
-            render_pass.draw_indexed(0..self.num_indices, 0, 0..1);
+            render_pass.draw_mesh(&self.mesh);
         }
 
         self.queue.submit(std::iter::once(encoder.finish()));
