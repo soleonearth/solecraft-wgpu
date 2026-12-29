@@ -1,4 +1,5 @@
 mod app;
+mod camera;
 mod state;
 
 use tracing_subscriber::{EnvFilter, FmtSubscriber};

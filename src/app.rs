@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use winit::{
     application::ApplicationHandler,
+    dpi::PhysicalSize,
     event::{KeyEvent, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::PhysicalKey,
@@ -17,6 +18,7 @@ pub struct App {
     #[cfg(target_arch = "wasm32")]
     proxy: Option<winit::event_loop::EventLoopProxy<State>>,
     state: Option<State>,
+    pending_resize: Option<PhysicalSize<u32>>,
 }
 
 impl App {
@@ -29,6 +31,7 @@ impl App {
             state: None,
             #[cfg(target_arch = "wasm32")]
             proxy,
+            pending_resize: None,
         }
     }
 }
@@ -99,8 +102,15 @@ impl ApplicationHandler<State> for App {
 
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => state.resize(size.width, size.height),
+            WindowEvent::Resized(size) => {
+                self.pending_resize = Some(size);
+                state.window.request_redraw();
+            }
             WindowEvent::RedrawRequested => {
+                if let Some(size) = self.pending_resize.take() {
+                    state.resize(size.width, size.height);
+                }
+
                 state.update();
                 if let Err(e) = state.render() {
                     tracing::error!(?e);
