@@ -7,7 +7,7 @@ use wgpu::{
 
 use crate::mesh::{Mesh, Vertex};
 
-const SECTION_SIZE: usize = 16;
+pub const SECTION_SIZE: usize = 16;
 
 pub struct ChunkSection {
     blocks: [[[bool; SECTION_SIZE]; SECTION_SIZE]; SECTION_SIZE],

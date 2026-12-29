@@ -1,25 +1,26 @@
-use std::sync::Arc;
+use std::{mem, sync::Arc};
 
 use glam::{Vec2, Vec3};
 use wgpu::{
     Backends, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor,
-    BindGroupLayoutEntry, BindingType, BlendState, Buffer, BufferBindingType, BufferUsages,
-    ColorTargetState, ColorWrites, CommandEncoderDescriptor, CompareFunction, DepthBiasState,
-    DepthStencilState, Device, DeviceDescriptor, ExperimentalFeatures, Face, Features,
-    FragmentState, FrontFace, Instance, InstanceDescriptor, Limits, LoadOp, MultisampleState,
-    Operations, PipelineCompilationOptions, PipelineLayoutDescriptor, PolygonMode, PowerPreference,
-    PrimitiveState, PrimitiveTopology, Queue, QueueDescriptor, RenderPassColorAttachment,
-    RenderPassDepthStencilAttachment, RenderPassDescriptor, RenderPipeline,
-    RenderPipelineDescriptor, RequestAdapterOptions, ShaderModuleDescriptor, ShaderSource,
-    ShaderStages, StencilState, StoreOp, Surface, SurfaceColorSpace, SurfaceConfiguration,
-    TextureUsages, TextureViewDescriptor, Trace, VertexState,
+    BindGroupLayoutEntry, BindingResource, BindingType, BlendState, Buffer, BufferBinding,
+    BufferBindingType, BufferSize, BufferUsages, ColorTargetState, ColorWrites,
+    CommandEncoderDescriptor, CompareFunction, DepthBiasState, DepthStencilState, Device,
+    DeviceDescriptor, ExperimentalFeatures, Face, Features, FragmentState, FrontFace, Instance,
+    InstanceDescriptor, Limits, LoadOp, MultisampleState, Operations, PipelineCompilationOptions,
+    PipelineLayoutDescriptor, PolygonMode, PowerPreference, PrimitiveState, PrimitiveTopology,
+    Queue, QueueDescriptor, RenderPassColorAttachment, RenderPassDepthStencilAttachment,
+    RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor, RequestAdapterOptions,
+    ShaderModuleDescriptor, ShaderSource, ShaderStages, StencilState, StoreOp, Surface,
+    SurfaceColorSpace, SurfaceConfiguration, TextureUsages, TextureViewDescriptor, Trace,
+    VertexState,
     util::{BufferInitDescriptor, DeviceExt},
 };
 use winit::{event_loop::ActiveEventLoop, keyboard::KeyCode, window::Window};
 
 use crate::{
     camera::{Camera, CameraController, CameraUniform},
-    chunk::{Chunk, ChunkSection},
+    chunk::{Chunk, ChunkSection, SECTION_SIZE},
     mesh::{DrawMesh, Vertex},
     texture::Texture,
 };
@@ -38,6 +39,8 @@ pub struct State {
     camera_uniform: CameraUniform,
     camera_buffer: Buffer,
     camera_bind_group: BindGroup,
+    section_bind_group: BindGroup,
+    section_uniform_stride: u32,
     depth_texture: Texture,
 }
 
@@ -105,14 +108,19 @@ impl State {
             color_space: SurfaceColorSpace::Auto,
         };
 
+        let mut chunk = Chunk::new();
+        let section_size = SECTION_SIZE as f32;
+        let chunk_height = chunk.sections.len() as f32 * section_size;
+        let chunk_center = Vec3::new(section_size / 2.0, chunk_height / 2.0, section_size / 2.0);
+
         let camera = Camera {
-            eye: Vec3::splat(40.0),
-            target: Vec3::splat(8.5),
+            eye: chunk_center + Vec3::new(chunk_height, 0.0, chunk_height),
+            target: chunk_center,
             up: Vec3::Y,
             aspect_ratio: config.width as f32 / config.height as f32,
             fovy: 45.0,
             znear: 0.1,
-            zfar: 100.0,
+            zfar: chunk_height * 3.0,
         };
 
         let camera_controller = CameraController::new(10.0, 0.002, &camera);
@@ -150,6 +158,52 @@ impl State {
             }],
         });
 
+        let section_uniform_size = mem::size_of::<[f32; 4]>() as u32;
+        let section_uniform_stride = section_uniform_size
+            .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment);
+        let section_binding_size = BufferSize::new(u64::from(section_uniform_size));
+        let section_bind_group_layout =
+            device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+                label: Some("Chunk Section Bind Group Layout"),
+                entries: &[BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::VERTEX,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: section_binding_size,
+                    },
+                    count: None,
+                }],
+            });
+
+        let mut section_uniforms = vec![0; section_uniform_stride as usize * chunk.sections.len()];
+
+        for (index, slot) in section_uniforms
+            .chunks_exact_mut(section_uniform_stride as usize)
+            .enumerate()
+        {
+            let offset = [0.0, index as f32 * section_size, 0.0, 0.0];
+            slot[..section_uniform_size as usize].copy_from_slice(bytemuck::bytes_of(&offset));
+        }
+        let section_buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Chunk Section Offset Buffer"),
+            contents: &section_uniforms,
+            usage: BufferUsages::UNIFORM,
+        });
+        let section_bind_group = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Chunk Section Bind Group"),
+            layout: &section_bind_group_layout,
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: BindingResource::Buffer(BufferBinding {
+                    buffer: &section_buffer,
+                    offset: 0,
+                    size: section_binding_size,
+                }),
+            }],
+        });
+
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Shader"),
             source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
@@ -157,7 +211,10 @@ impl State {
 
         let render_pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Render Pipeline Layout"),
-            bind_group_layouts: &[Some(&camera_bind_group_layout)],
+            bind_group_layouts: &[
+                Some(&camera_bind_group_layout),
+                Some(&section_bind_group_layout),
+            ],
             immediate_size: 0,
         });
 
@@ -205,10 +262,9 @@ impl State {
             cache: None,
         });
 
-        let mut chunk = Chunk::new();
-        chunk.mesh(&device);
-
         let depth_texture = Texture::create_depth_texture(&device, &config, "Depth Texture");
+
+        chunk.mesh(&device);
 
         Ok(Self {
             surface,
@@ -219,6 +275,8 @@ impl State {
             window,
             render_pipeline,
             chunk,
+            section_bind_group,
+            section_uniform_stride,
             camera,
             camera_controller,
             camera_uniform,
@@ -348,8 +406,10 @@ impl State {
             render_pass.set_pipeline(&self.render_pipeline);
             render_pass.set_bind_group(0, &self.camera_bind_group, &[]);
 
-            for section in &self.chunk.sections {
+            for (i, section) in self.chunk.sections.iter().enumerate() {
                 if let Some(mesh) = &section.mesh {
+                    let uniform_offset = i as u32 * self.section_uniform_stride;
+                    render_pass.set_bind_group(1, &self.section_bind_group, &[uniform_offset]);
                     render_pass.draw_mesh(mesh);
                 }
             }
