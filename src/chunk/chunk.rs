@@ -17,7 +17,7 @@ impl Chunk {
         Self {
             sections: (0..16)
                 .map(|i| SectionWithMeta {
-                    section: ChunkSection::with_probability(1.0 / (2.0f32.powi(i))),
+                    section: ChunkSection::with_probability(1.0 / (1.3f32.powi(i + 1))),
                     mesh: None,
                     is_dirty: true,
                 })
