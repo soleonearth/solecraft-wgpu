@@ -216,6 +216,12 @@ impl ApplicationHandler<State> for App {
         let Some(state) = self.state.as_mut() else {
             return;
         };
+
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.mouse_locked = Self::is_mouse_locked_web(&state.window);
+        }
+
         if !self.mouse_locked {
             return;
         }
