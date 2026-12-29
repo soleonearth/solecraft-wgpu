@@ -1,12 +1,18 @@
 use std::sync::Arc;
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
+
+use glam::Vec2;
 use winit::{
     application::ApplicationHandler,
     dpi::PhysicalSize,
-    event::{KeyEvent, WindowEvent},
+    event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, WindowEvent},
     event_loop::ActiveEventLoop,
-    keyboard::PhysicalKey,
-    window::{Window, WindowId},
+    keyboard::{KeyCode, PhysicalKey},
+    window::{CursorGrabMode, Window, WindowId},
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -19,6 +25,8 @@ pub struct App {
     proxy: Option<winit::event_loop::EventLoopProxy<State>>,
     state: Option<State>,
     pending_resize: Option<PhysicalSize<u32>>,
+    last_time: Instant,
+    mouse_locked: bool,
 }
 
 impl App {
@@ -32,7 +40,24 @@ impl App {
             #[cfg(target_arch = "wasm32")]
             proxy,
             pending_resize: None,
+            last_time: Instant::now(),
+            mouse_locked: false,
         }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn is_mouse_locked_web(window: &Window) -> bool {
+        use winit::platform::web::WindowExtWebSys;
+
+        web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| {
+                let element = d.pointer_lock_element()?;
+                let canvas = window.canvas()?;
+
+                Some(element.is_same_node(Some(canvas.as_ref())))
+            })
+            .unwrap_or(false)
     }
 }
 
@@ -107,11 +132,21 @@ impl ApplicationHandler<State> for App {
                 state.window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let locked = Self::is_mouse_locked_web(&state.window);
+
+                    self.mouse_locked = locked;
+                    state.window.set_cursor_visible(!locked);
+                }
+
                 if let Some(size) = self.pending_resize.take() {
                     state.resize(size.width, size.height);
                 }
-
-                state.update();
+                let now = Instant::now();
+                let dt = now.duration_since(self.last_time).as_secs_f32();
+                self.last_time = now;
+                state.update(dt);
                 if let Err(e) = state.render() {
                     tracing::error!(?e);
                     event_loop.exit();
@@ -125,8 +160,70 @@ impl ApplicationHandler<State> for App {
                         ..
                     },
                 ..
-            } => state.handle_key(event_loop, code, key_state.is_pressed()),
+            } => {
+                if code == KeyCode::Escape && key_state.is_pressed() {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        if self.mouse_locked {
+                            let _ = state.window.set_cursor_grab(CursorGrabMode::None);
+                            state.window.set_cursor_visible(true);
+                        } else {
+                            event_loop.exit();
+                        }
+                    }
+
+                    self.mouse_locked = false;
+                    return;
+                }
+                state.handle_key(event_loop, code, key_state.is_pressed());
+            }
+            WindowEvent::Focused(focused) => {
+                if !focused {
+                    self.mouse_locked = false;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = state.window.set_cursor_grab(CursorGrabMode::None);
+                    state.window.set_cursor_visible(true);
+                } else if cfg!(not(target_arch = "wasm32"))
+                    && !self.mouse_locked
+                    && state.window.set_cursor_grab(CursorGrabMode::Locked).is_ok()
+                {
+                    state.window.set_cursor_visible(false);
+                    self.mouse_locked = true;
+                }
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } => {
+                if !self.mouse_locked {
+                    let _ = state.window.set_cursor_grab(CursorGrabMode::Locked);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    state.window.set_cursor_visible(false);
+                    self.mouse_locked = true;
+                }
+            }
             _ => {}
         };
+    }
+
+    fn device_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _device_id: DeviceId,
+        event: DeviceEvent,
+    ) {
+        let Some(state) = self.state.as_mut() else {
+            return;
+        };
+        if !self.mouse_locked {
+            return;
+        }
+        match event {
+            DeviceEvent::MouseMotion { delta } => {
+                state.handle_mouse(Vec2::new(delta.0 as f32, delta.1 as f32));
+            }
+            _ => {}
+        }
     }
 }

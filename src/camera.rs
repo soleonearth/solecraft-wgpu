@@ -1,6 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{
-    Mat4, Vec3,
+    Mat4, Vec2, Vec3,
     camera::rh::{proj::directx, view},
 };
 use winit::keyboard::KeyCode;
@@ -55,68 +55,96 @@ impl CameraUniform {
 
 pub struct CameraController {
     speed: f32,
+    sensivity: f32,
+
+    yaw: f32,
+    pitch: f32,
+
     is_forward_pressed: bool,
     is_backward_pressed: bool,
     is_left_pressed: bool,
     is_right_pressed: bool,
+
+    is_up_pressed: bool,
+    is_down_pressed: bool,
 }
 
 impl CameraController {
-    pub fn new(speed: f32) -> Self {
+    pub fn new(speed: f32, sensivity: f32, camera: &Camera) -> Self {
+        let forward = (camera.target - camera.eye).normalize();
+
         Self {
             speed,
+            sensivity,
+
+            yaw: forward.x.atan2(-forward.z),
+            pitch: forward.y.asin(),
+
             is_forward_pressed: false,
             is_backward_pressed: false,
             is_left_pressed: false,
             is_right_pressed: false,
+            is_up_pressed: false,
+            is_down_pressed: false,
         }
     }
 
     pub fn handle_key(&mut self, code: KeyCode, is_pressed: bool) -> bool {
         use KeyCode::*;
-        match code {
-            KeyW | ArrowUp => {
-                self.is_forward_pressed = is_pressed;
-                true
-            }
-            KeyA | ArrowLeft => {
-                self.is_left_pressed = is_pressed;
-                true
-            }
-            KeyS | ArrowDown => {
-                self.is_backward_pressed = is_pressed;
-                true
-            }
-            KeyD | ArrowRight => {
-                self.is_right_pressed = is_pressed;
-                true
-            }
-            _ => false,
-        }
+        let pressed = match code {
+            KeyW | ArrowUp => &mut self.is_forward_pressed,
+            KeyA | ArrowLeft => &mut self.is_left_pressed,
+            KeyS | ArrowDown => &mut self.is_backward_pressed,
+            KeyD | ArrowRight => &mut self.is_right_pressed,
+            Space => &mut self.is_up_pressed,
+            ShiftLeft | ShiftRight => &mut self.is_down_pressed,
+            _ => return false,
+        };
+
+        *pressed = is_pressed;
+        true
     }
 
-    pub fn update_camera(&self, camera: &mut Camera) {
-        let forward = camera.target - camera.eye;
-        let forward_norm = forward.normalize();
-        let forward_mag = forward.length();
+    pub fn handle_mouse(&mut self, delta: Vec2) {
+        self.yaw += delta.x * self.sensivity;
+        self.pitch -= delta.y * self.sensivity;
 
-        if self.is_forward_pressed && forward_mag > self.speed {
-            camera.eye += forward_norm * self.speed;
+        self.pitch = self.pitch.clamp(-89.0f32.to_radians(), 89f32.to_radians());
+    }
+
+    pub fn update_camera(&self, camera: &mut Camera, dt: f32) {
+        let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
+        let (sin_pitch, cos_pitch) = self.pitch.sin_cos();
+
+        let forward = Vec3::new(sin_yaw * cos_pitch, sin_pitch, -cos_yaw * cos_pitch);
+
+        let right = forward.cross(camera.up).normalize();
+
+        let mut movement = Vec3::ZERO;
+
+        if self.is_forward_pressed {
+            movement += forward;
         }
         if self.is_backward_pressed {
-            camera.eye -= forward_norm * self.speed;
-        }
-
-        let left = forward_norm.cross(camera.up);
-
-        let forward = camera.target - camera.eye;
-        let forward_mag = forward.length();
-
-        if self.is_left_pressed {
-            camera.eye = camera.target - (forward + left * self.speed).normalize() * forward_mag;
+            movement -= forward;
         }
         if self.is_right_pressed {
-            camera.eye = camera.target - (forward - left * self.speed).normalize() * forward_mag;
+            movement += right;
         }
+        if self.is_left_pressed {
+            movement -= right;
+        }
+        if self.is_up_pressed {
+            movement += camera.up;
+        }
+        if self.is_down_pressed {
+            movement -= camera.up;
+        }
+
+        if movement != Vec3::ZERO {
+            camera.eye += movement.normalize() * self.speed * dt;
+        }
+
+        camera.target = camera.eye + forward;
     }
 }

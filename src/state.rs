@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use wgpu::{
     Backends, BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingType, BlendState, Buffer, BufferBindingType, BufferUsages,
@@ -106,7 +106,7 @@ impl State {
         };
 
         let camera = Camera {
-            eye: Vec3::new(20.0, 20.0, 10.0),
+            eye: Vec3::splat(40.0),
             target: Vec3::splat(8.5),
             up: Vec3::Y,
             aspect_ratio: config.width as f32 / config.height as f32,
@@ -115,7 +115,7 @@ impl State {
             zfar: 100.0,
         };
 
-        let camera_controller = CameraController::new(0.2);
+        let camera_controller = CameraController::new(10.0, 0.002, &camera);
 
         let mut camera_uniform = CameraUniform::new();
         camera_uniform.update_view_proj(&camera);
@@ -257,17 +257,16 @@ impl State {
         self.is_surface_configured = true;
     }
 
-    pub fn handle_key(&mut self, event_loop: &ActiveEventLoop, code: KeyCode, is_pressed: bool) {
-        if code == KeyCode::Escape && is_pressed {
-            event_loop.exit();
-            return;
-        }
-
+    pub fn handle_key(&mut self, _event_loop: &ActiveEventLoop, code: KeyCode, is_pressed: bool) {
         self.camera_controller.handle_key(code, is_pressed);
     }
 
-    pub fn update(&mut self) {
-        self.camera_controller.update_camera(&mut self.camera);
+    pub fn handle_mouse(&mut self, delta: Vec2) {
+        self.camera_controller.handle_mouse(delta);
+    }
+
+    pub fn update(&mut self, dt: f32) {
+        self.camera_controller.update_camera(&mut self.camera, dt);
         self.camera_uniform.update_view_proj(&self.camera);
         self.queue.write_buffer(
             &self.camera_buffer,
