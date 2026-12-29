@@ -165,7 +165,7 @@ impl ChunkSection {
         Mesh {
             vertex_buffer,
             index_buffer,
-            num_elements: vertices.len() as u32,
+            num_elements: indices.len() as u32,
         }
     }
 }
