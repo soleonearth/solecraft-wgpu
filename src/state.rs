@@ -49,29 +49,57 @@ impl Vertex {
 }
 
 const VERTICES: &[Vertex] = &[
+    // Front face
     Vertex {
-        position: [-0.0868241, 0.49240386, 0.0],
-        color: [0.5, 0.0, 0.5],
+        position: [-0.5, -0.5, 0.5],
+        color: [1.0, 0.0, 0.0],
     },
     Vertex {
-        position: [-0.49513406, 0.06958647, 0.0],
-        color: [0.5, 0.0, 0.5],
+        position: [0.5, -0.5, 0.5],
+        color: [0.0, 1.0, 0.0],
     },
     Vertex {
-        position: [-0.21918549, -0.44939706, 0.0],
-        color: [0.5, 0.0, 0.5],
+        position: [0.5, 0.5, 0.5],
+        color: [0.0, 0.0, 1.0],
     },
     Vertex {
-        position: [0.35966998, -0.3473291, 0.0],
-        color: [0.5, 0.0, 0.5],
+        position: [-0.5, 0.5, 0.5],
+        color: [1.0, 1.0, 0.0],
+    },
+    // Back face
+    Vertex {
+        position: [-0.5, -0.5, -0.5],
+        color: [1.0, 0.0, 0.0],
     },
     Vertex {
-        position: [0.44147372, 0.2347359, 0.0],
-        color: [0.5, 0.0, 0.5],
+        position: [0.5, -0.5, -0.5],
+        color: [0.0, 1.0, 1.0],
+    },
+    Vertex {
+        position: [0.5, 0.5, -0.5],
+        color: [1.0, 1.0, 1.0],
+    },
+    Vertex {
+        position: [-0.5, 0.5, -0.5],
+        color: [0.5, 0.5, 0.5],
     },
 ];
 
-const INDICES: &[u16] = &[0, 1, 4, 1, 2, 4, 2, 3, 4];
+#[rustfmt::skip]
+const INDICES: &[u16] = &[
+    // Front
+    0, 1, 2, 0, 2, 3,
+    // Back
+    5, 4, 7, 5, 7, 6,
+    // Left
+    4, 0, 3, 4, 3, 7,
+    // Right
+    1, 5, 6, 1, 6, 2,
+    // Top
+    3, 2, 6, 3, 6, 7,
+    // Bottom
+    4, 5, 1, 4, 1, 0,
+];
 
 pub struct State {
     surface: Surface<'static>,
