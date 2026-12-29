@@ -19,8 +19,8 @@ use winit::{event_loop::ActiveEventLoop, keyboard::KeyCode, window::Window};
 
 use crate::{
     camera::{Camera, CameraController, CameraUniform},
-    chunk::ChunkSection,
-    mesh::{DrawMesh, Mesh, Vertex},
+    chunk::{Chunk, ChunkSection},
+    mesh::{DrawMesh, Vertex},
     texture::Texture,
 };
 
@@ -32,7 +32,7 @@ pub struct State {
     is_surface_configured: bool,
     pub window: Arc<Window>,
     render_pipeline: RenderPipeline,
-    mesh: Mesh,
+    chunk: Chunk,
     camera: Camera,
     camera_controller: CameraController,
     camera_uniform: CameraUniform,
@@ -205,8 +205,8 @@ impl State {
             cache: None,
         });
 
-        let chunk = ChunkSection::new();
-        let mesh = chunk.mesh(&device);
+        let mut chunk = Chunk::new();
+        chunk.mesh(&device);
 
         let depth_texture = Texture::create_depth_texture(&device, &config, "Depth Texture");
 
@@ -218,7 +218,7 @@ impl State {
             is_surface_configured: false,
             window,
             render_pipeline,
-            mesh,
+            chunk,
             camera,
             camera_controller,
             camera_uniform,
@@ -259,6 +259,13 @@ impl State {
 
     pub fn handle_key(&mut self, _event_loop: &ActiveEventLoop, code: KeyCode, is_pressed: bool) {
         self.camera_controller.handle_key(code, is_pressed);
+
+        if code == KeyCode::KeyR && is_pressed {
+            self.chunk.sections.iter_mut().for_each(|section| {
+                section.section = ChunkSection::new();
+            });
+            self.chunk.mesh(&self.device);
+        }
     }
 
     pub fn handle_mouse(&mut self, delta: Vec2) {
@@ -340,7 +347,12 @@ impl State {
 
             render_pass.set_pipeline(&self.render_pipeline);
             render_pass.set_bind_group(0, &self.camera_bind_group, &[]);
-            render_pass.draw_mesh(&self.mesh);
+
+            for section in &self.chunk.sections {
+                if let Some(mesh) = &section.mesh {
+                    render_pass.draw_mesh(mesh);
+                }
+            }
         }
 
         self.queue.submit(std::iter::once(encoder.finish()));
