@@ -15,7 +15,11 @@
   };
 
   packages = with pkgs; [
+    just
     nixfmt
+    nodejs
+    python3
+    typos
     wasm-pack
     wasm-bindgen-cli_0_2_130
   ];
