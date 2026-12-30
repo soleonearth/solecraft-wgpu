@@ -94,7 +94,7 @@ impl ApplicationHandler<State> for App {
                 wasm_bindgen_futures::spawn_local(async move {
                     assert!(
                         proxy
-                            .send_event(State::new(window).await.expect("Faield to create canvas"))
+                            .send_event(State::new(window).await.expect("Failed to create canvas"))
                             .is_ok()
                     );
                 });

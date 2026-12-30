@@ -55,7 +55,7 @@ impl CameraUniform {
 
 pub struct CameraController {
     speed: f32,
-    sensivity: f32,
+    sensitivity: f32,
 
     yaw: f32,
     pitch: f32,
@@ -70,12 +70,12 @@ pub struct CameraController {
 }
 
 impl CameraController {
-    pub fn new(speed: f32, sensivity: f32, camera: &Camera) -> Self {
+    pub fn new(speed: f32, sensitivity: f32, camera: &Camera) -> Self {
         let forward = (camera.target - camera.eye).normalize();
 
         Self {
             speed,
-            sensivity,
+            sensitivity,
 
             yaw: forward.x.atan2(-forward.z),
             pitch: forward.y.asin(),
@@ -106,8 +106,8 @@ impl CameraController {
     }
 
     pub fn handle_mouse(&mut self, delta: Vec2) {
-        self.yaw += delta.x * self.sensivity;
-        self.pitch -= delta.y * self.sensivity;
+        self.yaw += delta.x * self.sensitivity;
+        self.pitch -= delta.y * self.sensitivity;
 
         self.pitch = self.pitch.clamp(-89.0f32.to_radians(), 89f32.to_radians());
     }
