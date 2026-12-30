@@ -191,17 +191,16 @@ impl ApplicationHandler<State> for App {
                     self.mouse_locked = true;
                 }
             }
+
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
-            } => {
-                if !self.mouse_locked {
-                    let _ = state.window.set_cursor_grab(CursorGrabMode::Locked);
-                    #[cfg(not(target_arch = "wasm32"))]
-                    state.window.set_cursor_visible(false);
-                    self.mouse_locked = true;
-                }
+            } if !self.mouse_locked => {
+                let _ = state.window.set_cursor_grab(CursorGrabMode::Locked);
+                #[cfg(not(target_arch = "wasm32"))]
+                state.window.set_cursor_visible(false);
+                self.mouse_locked = true;
             }
             _ => {}
         };
@@ -225,11 +224,9 @@ impl ApplicationHandler<State> for App {
         if !self.mouse_locked {
             return;
         }
-        match event {
-            DeviceEvent::MouseMotion { delta } => {
-                state.handle_mouse(Vec2::new(delta.0 as f32, delta.1 as f32));
-            }
-            _ => {}
+
+        if let DeviceEvent::MouseMotion { delta } = event {
+            state.handle_mouse(Vec2::new(delta.0 as f32, delta.1 as f32));
         }
     }
 }

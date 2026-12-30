@@ -20,7 +20,7 @@ use winit::{event_loop::ActiveEventLoop, keyboard::KeyCode, window::Window};
 
 use crate::{
     camera::{Camera, CameraController, CameraUniform},
-    chunk::{Chunk, ChunkSection, SECTION_SIZE},
+    chunk::{ChunkColumn, ChunkSection, SECTION_SIZE},
     mesh::{DrawMesh, Vertex},
     texture::Texture,
 };
@@ -33,7 +33,7 @@ pub struct State {
     is_surface_configured: bool,
     pub window: Arc<Window>,
     render_pipeline: RenderPipeline,
-    chunk: Chunk,
+    chunk: ChunkColumn,
     camera: Camera,
     camera_controller: CameraController,
     camera_uniform: CameraUniform,
@@ -108,7 +108,7 @@ impl State {
             color_space: SurfaceColorSpace::Auto,
         };
 
-        let mut chunk = Chunk::new();
+        let mut chunk = ChunkColumn::new();
         let section_size = SECTION_SIZE as f32;
         let chunk_height = chunk.sections.len() as f32 * section_size;
         let chunk_center = Vec3::new(section_size / 2.0, chunk_height / 2.0, section_size / 2.0);

@@ -8,12 +8,12 @@ pub struct SectionWithMeta {
     pub is_dirty: bool,
 }
 
-pub struct Chunk {
+pub struct ChunkColumn {
     pub sections: Vec<SectionWithMeta>,
 }
 
-impl Chunk {
-    pub fn new() -> Chunk {
+impl ChunkColumn {
+    pub fn new() -> ChunkColumn {
         Self {
             sections: (0..16)
                 .map(|i| SectionWithMeta {
