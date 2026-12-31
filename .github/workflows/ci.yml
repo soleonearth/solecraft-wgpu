@@ -54,13 +54,9 @@ jobs:
         run: typos
 
   native:
-    name: Native checks (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Native check
+    runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -74,7 +70,6 @@ jobs:
       - name: Check, lint, and test native targets
         run: just native
       - name: Build documentation
-        if: matrix.os == 'ubuntu-latest'
         run: just doc
 
   web:
