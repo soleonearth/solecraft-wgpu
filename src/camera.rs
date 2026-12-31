@@ -67,6 +67,8 @@ pub struct CameraController {
 
     is_up_pressed: bool,
     is_down_pressed: bool,
+
+    is_sprint_pressed: bool,
 }
 
 impl CameraController {
@@ -84,8 +86,11 @@ impl CameraController {
             is_backward_pressed: false,
             is_left_pressed: false,
             is_right_pressed: false,
+
             is_up_pressed: false,
             is_down_pressed: false,
+
+            is_sprint_pressed: false,
         }
     }
 
@@ -98,6 +103,7 @@ impl CameraController {
             KeyD | ArrowRight => &mut self.is_right_pressed,
             Space => &mut self.is_up_pressed,
             ShiftLeft | ShiftRight => &mut self.is_down_pressed,
+            ControlLeft | ControlRight => &mut self.is_sprint_pressed,
             _ => return false,
         };
 
@@ -113,6 +119,11 @@ impl CameraController {
     }
 
     pub fn update_camera(&self, camera: &mut Camera, dt: f32) {
+        let speed = if self.is_sprint_pressed {
+            self.speed * 3.0
+        } else {
+            self.speed
+        };
         let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
         let (sin_pitch, cos_pitch) = self.pitch.sin_cos();
 
@@ -142,7 +153,7 @@ impl CameraController {
         }
 
         if movement != Vec3::ZERO {
-            camera.eye += movement.normalize() * self.speed * dt;
+            camera.eye += movement.normalize() * speed * dt;
         }
 
         camera.target = camera.eye + forward;
