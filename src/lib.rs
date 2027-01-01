@@ -2,8 +2,8 @@ mod app;
 mod camera;
 mod chunk;
 mod mesh;
+mod render;
 mod state;
-mod texture;
 
 use tracing_subscriber::{EnvFilter, FmtSubscriber};
 use winit::event_loop::EventLoop;

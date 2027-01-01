@@ -1,59 +1,35 @@
-use wgpu::Device;
-
-use crate::{chunk::ChunkSection, mesh::Mesh};
-
-pub struct SectionWithMeta {
-    pub section: ChunkSection,
-    pub mesh: Option<Mesh>,
-    pub is_dirty: bool,
-}
+use crate::{
+    chunk::{meshing::build_section_mesh, section::ChunkSection},
+    mesh::MeshData,
+};
 
 pub struct ChunkColumn {
-    pub sections: Vec<SectionWithMeta>,
+    pub sections: Vec<ChunkSection>,
 }
 
 impl ChunkColumn {
-    pub fn new() -> ChunkColumn {
+    pub fn new(section_count: usize) -> ChunkColumn {
         Self {
-            sections: (0..16)
-                .map(|i| SectionWithMeta {
-                    section: ChunkSection::with_probability(1.0 / (1.3f32.powi(i + 1))),
-                    mesh: None,
-                    is_dirty: true,
-                })
+            sections: (0..section_count)
+                .map(|i| ChunkSection::with_probability(1.0 / (1.3f32.powi(i as i32 + 1))))
                 .collect(),
         }
     }
 
-    pub fn mesh(&mut self, device: &Device) -> Vec<&Mesh> {
-        for i in 0..self.sections.len() {
-            if self.sections[i].mesh.is_none() || self.sections[i].is_dirty {
-                let neighbor_sections = [
-                    None,
-                    None,
-                    if i == self.sections.len() - 1 {
-                        None
-                    } else {
-                        Some(&self.sections[i + 1].section)
-                    },
-                    if i == 0 {
-                        None
-                    } else {
-                        Some(&self.sections[i - 1].section)
-                    },
-                    None,
-                    None,
-                ];
-                let mesh = self.sections[i].section.mesh(device, neighbor_sections);
-                let section = &mut self.sections[i];
-                section.is_dirty = false;
-                section.mesh = Some(mesh);
-            };
-        }
+    pub fn section_count(&self) -> usize {
+        self.sections.len()
+    }
 
-        self.sections
-            .iter()
-            .map(|section| section.mesh.as_ref().unwrap())
-            .collect()
+    pub fn regenerate(&mut self) {
+        self.sections.fill_with(ChunkSection::new);
+    }
+
+    pub fn meshes(&self) -> impl ExactSizeIterator<Item = MeshData> + '_ {
+        self.sections.iter().enumerate().map(|(index, section)| {
+            let above = self.sections.get(index + 1);
+            let below = index.checked_sub(1).and_then(|i| self.sections.get(i));
+            let neighbors = [None, None, above, below, None, None];
+            build_section_mesh(section, &neighbors)
+        })
     }
 }

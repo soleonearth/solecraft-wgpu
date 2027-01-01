@@ -1,4 +1,3 @@
-use bytemuck::{Pod, Zeroable};
 use glam::{
     Mat4, Vec2, Vec3,
     camera::rh::{proj::directx, view},
@@ -32,24 +31,6 @@ impl Camera {
 
     pub fn view_projection_matrix(&self) -> Mat4 {
         self.projection_matrix() * self.view_matrix()
-    }
-}
-
-#[repr(C)]
-#[derive(Debug, Copy, Clone, Pod, Zeroable)]
-pub struct CameraUniform {
-    view_proj: [[f32; 4]; 4],
-}
-
-impl CameraUniform {
-    pub fn new() -> Self {
-        Self {
-            view_proj: Mat4::IDENTITY.to_cols_array_2d(),
-        }
-    }
-
-    pub fn update_view_proj(&mut self, camera: &Camera) {
-        self.view_proj = camera.view_projection_matrix().to_cols_array_2d();
     }
 }
 

@@ -107,10 +107,7 @@ impl ApplicationHandler<State> for App {
         #[cfg(target_arch = "wasm32")]
         {
             event.window.request_redraw();
-            event.resize(
-                event.window.inner_size().width,
-                event.window.inner_size().height,
-            );
+            event.resize(event.window.inner_size());
         }
         self.state = Some(event);
     }
@@ -141,7 +138,7 @@ impl ApplicationHandler<State> for App {
                 }
 
                 if let Some(size) = self.pending_resize.take() {
-                    state.resize(size.width, size.height);
+                    state.resize(size);
                 }
                 let now = Instant::now();
                 let dt = now.duration_since(self.last_time).as_secs_f32();
@@ -175,7 +172,7 @@ impl ApplicationHandler<State> for App {
                     self.mouse_locked = false;
                     return;
                 }
-                state.handle_key(event_loop, code, key_state.is_pressed());
+                state.handle_key(code, key_state.is_pressed());
             }
             WindowEvent::Focused(focused) => {
                 if !focused {
