@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::{IVec2, Vec2, Vec3};
+use glam::{IVec2, Vec2, Vec3, Vec3Swizzles};
 use winit::{dpi::PhysicalSize, keyboard::KeyCode, window::Window};
 
 use crate::{
@@ -104,6 +104,10 @@ impl State {
 
     pub fn update(&mut self, dt: f32) {
         self.camera_controller.update_camera(&mut self.camera, dt);
+        let eye = self.camera.eye;
+        let block_xz = eye.xz().floor().as_ivec2();
+        let changed = self.world.recenter(block_xz);
+        self.renderer.update_columns(&self.world, &changed);
         self.renderer
             .update_camera(self.camera.view_projection_matrix());
     }

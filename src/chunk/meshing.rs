@@ -97,7 +97,6 @@ pub(super) fn build_section_mesh(world: &World, coords: IVec2, level: usize) -> 
         return MeshData::default();
     }
 
-    let origin = coords * SECTION_SIZE as i32;
     let neighbors =
         SIDE_FACES.map(|(face, direction)| (face, direction, world.column(coords + direction)));
 
@@ -139,24 +138,15 @@ pub(super) fn build_section_mesh(world: &World, coords: IVec2, level: usize) -> 
                     let y = exposed.trailing_zeros();
                     let height = (exposed >> y).trailing_ones();
 
-                    mesh.add_face(
-                        face,
-                        [origin.x + x as i32, y as i32, origin.y + z as i32],
-                        [1, height as i32, 1],
-                    );
+                    mesh.add_face(face, [x as i32, y as i32, z as i32], [1, height as i32, 1]);
                     let run = (((1u32 << height) - 1) << y) as u16;
                     exposed &= !run;
                 }
             }
         }
 
-        add_horizontal_faces(&mut mesh, TOP_FACE, top, origin + IVec2::new(0, z as i32));
-        add_horizontal_faces(
-            &mut mesh,
-            BOTTOM_FACE,
-            bottom,
-            origin + IVec2::new(0, z as i32),
-        );
+        add_horizontal_faces(&mut mesh, TOP_FACE, top, z);
+        add_horizontal_faces(&mut mesh, BOTTOM_FACE, bottom, z);
     }
 
     mesh.finish()
@@ -166,7 +156,7 @@ fn add_horizontal_faces(
     mesh: &mut MeshBuilder,
     face: usize,
     mut row: [u16; SECTION_SIZE],
-    origin: IVec2,
+    z: usize,
 ) {
     for x in 0..SECTION_SIZE {
         while row[x] != 0 {
@@ -179,7 +169,7 @@ fn add_horizontal_faces(
             }
             mesh.add_face(
                 face,
-                [origin.x + x as i32, y as i32, origin.y],
+                [x as i32, y as i32, z as i32],
                 [(end - x) as i32, 1, 1],
             );
         }

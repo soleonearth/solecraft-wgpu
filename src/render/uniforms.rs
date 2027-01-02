@@ -1,4 +1,4 @@
-use glam::Mat4;
+use glam::{IVec2, Mat4};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingResource, BindingType, Buffer, BufferBinding, BufferBindingType,
@@ -6,7 +6,7 @@ use wgpu::{
     util::{BufferInitDescriptor, DeviceExt},
 };
 
-use crate::chunk::{MAX_SECTIONS_PER_COLUMN, SECTION_SIZE};
+use crate::chunk::{MAX_SECTIONS_PER_COLUMN, SECTION_SIZE, SectionKey, World};
 
 pub(super) struct CameraUniform {
     pub layout: BindGroupLayout,
@@ -56,31 +56,33 @@ impl CameraUniform {
 pub(super) struct SectionOffsets {
     pub layout: BindGroupLayout,
     bind_group: BindGroup,
-    stride: u32,
+    buffer: Buffer,
+    stride: usize,
 }
 
 impl SectionOffsets {
     pub const UNIFORM_SIZE: usize = size_of::<[f32; 4]>();
 
-    pub fn new(device: &Device) -> Self {
+    pub fn new(device: &Device, world: &World) -> Self {
         let stride = (Self::UNIFORM_SIZE as u32)
-            .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment);
+            .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment)
+            as usize;
         let layout = uniform_layout(
             device,
             "Chunk Section Bind Group Layout",
             Self::UNIFORM_SIZE as u64,
             true,
         );
-        let mut data = vec![0; stride as usize * MAX_SECTIONS_PER_COLUMN];
-        for (index, slot) in data.chunks_exact_mut(stride as usize).enumerate() {
-            let offset = [0.0, index as f32 * SECTION_SIZE as f32, 0.0, 0.0];
-            slot[..Self::UNIFORM_SIZE].copy_from_slice(bytemuck::bytes_of(&offset));
+        let column_size = stride * MAX_SECTIONS_PER_COLUMN;
+        let mut data = vec![0; column_size * world.column_count()];
+        for (column, slots) in data.chunks_exact_mut(column_size).enumerate() {
+            Self::write_column(slots, stride, world.column_coords(column))
         }
 
         let buffer = device.create_buffer_init(&BufferInitDescriptor {
             label: Some("Chunk Section Offset Buffer"),
             contents: &data,
-            usage: BufferUsages::UNIFORM,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
         });
         let bind_group = device.create_bind_group(&BindGroupDescriptor {
             label: Some("Chunk Section Bind Group"),
@@ -98,12 +100,38 @@ impl SectionOffsets {
         Self {
             layout,
             bind_group,
+            buffer,
             stride,
         }
     }
 
-    pub fn bind(&self, pass: &mut RenderPass<'_>, section_index: usize) {
-        pass.set_bind_group(1, &self.bind_group, &[section_index as u32 * self.stride]);
+    pub fn update_columns(&self, queue: &Queue, world: &World, columns: &[usize]) {
+        if columns.is_empty() {
+            return;
+        }
+
+        let column_size = self.stride * MAX_SECTIONS_PER_COLUMN;
+        let mut data = vec![0; column_size];
+        for &column in columns {
+            Self::write_column(&mut data, self.stride, world.column_coords(column));
+            queue.write_buffer(&self.buffer, (column * column_size) as u64, &data);
+        }
+    }
+
+    fn write_column(data: &mut [u8], stride: usize, coords: IVec2) {
+        let section_size = SECTION_SIZE as f32;
+        let x = coords.x as f32 * section_size;
+        let z = coords.y as f32 * section_size;
+
+        for (level, slot) in data.chunks_exact_mut(stride).enumerate() {
+            let offset = [x, level as f32 * section_size, z, 0.0];
+            slot[..Self::UNIFORM_SIZE].copy_from_slice(bytemuck::bytes_of(&offset));
+        }
+    }
+
+    pub fn bind(&self, pass: &mut RenderPass<'_>, section: SectionKey) {
+        let index = section.column * MAX_SECTIONS_PER_COLUMN + section.level;
+        pass.set_bind_group(1, &self.bind_group, &[(index * self.stride) as u32]);
     }
 }
 

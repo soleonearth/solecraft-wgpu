@@ -5,7 +5,7 @@ use wgpu::{
     RenderPipelineDescriptor, ShaderModuleDescriptor, ShaderSource, TextureFormat, VertexState,
 };
 
-use crate::chunk::MAX_SECTIONS_PER_COLUMN;
+use crate::chunk::{SectionKey, World};
 
 use super::{
     mesh::{ColumnMeshes, VERTEX_LAYOUT},
@@ -20,9 +20,9 @@ pub(super) struct ChunkPipeline {
 }
 
 impl ChunkPipeline {
-    pub fn new(device: &Device, format: TextureFormat, view_proj: Mat4) -> Self {
+    pub fn new(device: &Device, format: TextureFormat, view_proj: Mat4, world: &World) -> Self {
         let camera = CameraUniform::new(device, view_proj);
-        let section_offsets = SectionOffsets::new(device);
+        let section_offsets = SectionOffsets::new(device, world);
 
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Chunk Shader"),
@@ -80,14 +80,19 @@ impl ChunkPipeline {
         self.camera.update(queue, view_proj);
     }
 
+    pub fn update_section_offsets(&self, queue: &Queue, world: &World, columns: &[usize]) {
+        self.section_offsets.update_columns(queue, world, columns);
+    }
+
     pub fn draw(&self, pass: &mut RenderPass<'_>, meshes: &[ColumnMeshes]) {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.camera.bind_group, &[]);
 
-        for level in 0..MAX_SECTIONS_PER_COLUMN {
-            self.section_offsets.bind(pass, level);
-            for column in meshes {
-                if let Some(mesh) = &column[level] {
+        for (column, sections) in meshes.iter().enumerate() {
+            for (level, section) in sections.iter().enumerate() {
+                if let Some(mesh) = section {
+                    self.section_offsets
+                        .bind(pass, SectionKey { column, level });
                     mesh.draw(pass);
                 }
             }

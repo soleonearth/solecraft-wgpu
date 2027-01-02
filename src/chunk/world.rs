@@ -8,6 +8,8 @@ use crate::{
     mesh::MeshData,
 };
 
+const COLUMN_NEIGHBORS: [IVec2; 4] = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SectionKey {
     pub column: usize,
@@ -16,8 +18,8 @@ pub struct SectionKey {
 
 pub struct World {
     radius: u32,
-    #[allow(unused)]
     seed: u64,
+    center: IVec2,
     columns: Box<[ChunkColumn]>,
 }
 
@@ -33,6 +35,7 @@ impl World {
         Self {
             radius,
             seed,
+            center: IVec2::ZERO,
             columns,
         }
     }
@@ -43,6 +46,35 @@ impl World {
 
     pub fn column_count(&self) -> usize {
         self.columns.len()
+    }
+
+    pub fn recenter(&mut self, block_xz: IVec2) -> Vec<usize> {
+        let center = block_xz.div_euclid(IVec2::splat(SECTION_SIZE as i32));
+        let previous_center = self.center;
+        if center == previous_center {
+            return Vec::new();
+        }
+
+        self.center = center;
+        let mut changed = Vec::new();
+
+        for index in 0..self.columns.len() {
+            let previous = self.column_coords_at(index, previous_center);
+            let coords = self.column_coords(index);
+
+            if coords != previous {
+                self.columns[index] = ChunkColumn::generate(coords, self.seed);
+                changed.push(index);
+            } else if COLUMN_NEIGHBORS.iter().any(|&direction| {
+                let neighbor = coords + direction;
+                self.contains_column(neighbor, previous_center)
+                    != self.contains_column(neighbor, center)
+            }) {
+                changed.push(index);
+            }
+        }
+
+        changed
     }
 
     pub fn section_mesh(&self, section: SectionKey) -> MeshData {
@@ -91,23 +123,39 @@ impl World {
         self.radius as usize * 2 + 1
     }
 
+    fn contains_column(&self, coords: IVec2, center: IVec2) -> bool {
+        coords.x.abs_diff(center.x) <= self.radius && coords.y.abs_diff(center.y) <= self.radius
+    }
+
     fn column_index(&self, coords: IVec2) -> Option<usize> {
-        if coords.x.unsigned_abs() > self.radius || coords.y.unsigned_abs() > self.radius {
+        if !self.contains_column(coords, self.center) {
             return None;
         }
 
-        let x = (i64::from(coords.x) + i64::from(self.radius)) as usize;
-        let z = (i64::from(coords.y) + i64::from(self.radius)) as usize;
+        let diameter = self.diameter() as i64;
+        let radius = i64::from(self.radius);
+        let x = (i64::from(coords.x) + radius).rem_euclid(diameter) as usize;
+        let z = (i64::from(coords.y) + radius).rem_euclid(diameter) as usize;
 
         Some(z * self.diameter() + x)
     }
 
-    fn column_coords(&self, index: usize) -> IVec2 {
-        let diameter = self.diameter();
-        let x = ((index % diameter) as i64 - i64::from(self.radius)) as i32;
-        let z = ((index / diameter) as i64 - i64::from(self.radius)) as i32;
+    pub(crate) fn column_coords(&self, index: usize) -> IVec2 {
+        self.column_coords_at(index, self.center)
+    }
 
-        IVec2::new(x, z)
+    fn column_coords_at(&self, index: usize, center: IVec2) -> IVec2 {
+        let diameter = self.diameter();
+        let radius = i64::from(self.radius);
+        let center_x = i64::from(center.x);
+        let center_z = i64::from(center.y);
+
+        let x =
+            center_x - radius + ((index % diameter) as i64 - center_x).rem_euclid(diameter as i64);
+        let z =
+            center_z - radius + ((index / diameter) as i64 - center_z).rem_euclid(diameter as i64);
+
+        IVec2::new(x as i32, z as i32)
     }
 
     fn block_location(&self, block_xz: IVec2) -> Option<(usize, IVec2)> {

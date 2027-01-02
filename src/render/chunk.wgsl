@@ -6,10 +6,10 @@ struct CameraUniform {
 var<uniform> camera: CameraUniform;
 
 @group(1) @binding(0)
-var<uniform> section_offset: vec4<f32>;
+var<uniform> section_origin: vec4<f32>;
 
 struct VertexInput {
-    @location(0) position: vec3<f32>,
+    @location(0) local_position: vec3<f32>,
     @location(1) normal: vec3<f32>,
 }
 
@@ -22,7 +22,7 @@ struct VertexOutput {
 fn vs_main(model: VertexInput) -> VertexOutput {
     var out: VertexOutput;
     out.color = (model.normal + vec3<f32>(1.0)) / 2.0;
-    let world_position = model.position + section_offset.xyz;
+    let world_position = model.local_position + section_origin.xyz;
     out.clip_position = camera.view_proj * vec4<f32>(world_position, 1.0);
     return out;
 }
