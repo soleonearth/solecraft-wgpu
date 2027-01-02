@@ -101,7 +101,7 @@ impl CameraController {
 
     pub fn update_camera(&self, camera: &mut Camera, dt: f32) {
         let speed = if self.is_sprint_pressed {
-            self.speed * 3.0
+            self.speed * 5.0
         } else {
             self.speed
         };
