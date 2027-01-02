@@ -16,7 +16,6 @@ const BLOCK_EDIT_REACH: f32 = 8.0;
 
 pub struct State {
     pub window: Arc<Window>,
-    #[allow(unused)]
     world: World,
     camera: Camera,
     camera_controller: CameraController,

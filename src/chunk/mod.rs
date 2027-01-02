@@ -1,6 +1,7 @@
 mod column;
 mod meshing;
 mod raycast;
+mod terrain;
 mod world;
 
 use glam::IVec3;

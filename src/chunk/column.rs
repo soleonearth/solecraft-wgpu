@@ -1,11 +1,9 @@
 use std::array;
 
-use glam::{IVec2, IVec3};
-use rand::{RngExt, SeedableRng, rngs::StdRng};
+use glam::{DVec2, IVec2, IVec3};
 
-use crate::chunk::{COLUMN_HEIGHT, MAX_SECTIONS_PER_COLUMN, SECTION_SIZE};
+use super::{MAX_SECTIONS_PER_COLUMN, SECTION_SIZE, terrain};
 
-const SAMPLE_SPACING: i32 = SECTION_SIZE as i32 * 4;
 type SectionBlocks = [[u16; SECTION_SIZE]; SECTION_SIZE];
 
 pub struct ChunkColumn {
@@ -14,31 +12,9 @@ pub struct ChunkColumn {
 
 impl ChunkColumn {
     pub(super) fn generate(coords: IVec2, seed: u64) -> Self {
-        let spacing = IVec2::splat(SAMPLE_SPACING);
-        let origin = coords * SECTION_SIZE as i32;
-        let cell = origin.div_euclid(spacing);
-        let cell_offset = origin.rem_euclid(spacing);
-        let min_height = (COLUMN_HEIGHT / 8) as i32;
-        let max_height = (COLUMN_HEIGHT / 3) as i32;
-
-        let [h00, h10, h01, h11] = [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE].map(|offset| {
-            let point = cell + offset;
-            let mut sample_seed = [0; 32];
-            sample_seed[..8].copy_from_slice(&seed.to_le_bytes());
-            sample_seed[8..12].copy_from_slice(&point.x.to_le_bytes());
-            sample_seed[12..16].copy_from_slice(&point.y.to_le_bytes());
-            StdRng::from_seed(sample_seed).random_range(min_height..=max_height)
-        });
-
+        let origin = coords.as_dvec2() * SECTION_SIZE as f64;
         let heights: [[i32; SECTION_SIZE]; SECTION_SIZE] = array::from_fn(|z| {
-            let tz = cell_offset.y + z as i32;
-            array::from_fn(|x| {
-                let tx = cell_offset.x + x as i32;
-                let near = h00 * (SAMPLE_SPACING - tx) + h10 * tx;
-                let far = h01 * (SAMPLE_SPACING - tx) + h11 * tx;
-
-                (near * (SAMPLE_SPACING - tz) + far * tz) / (SAMPLE_SPACING * SAMPLE_SPACING)
-            })
+            array::from_fn(|x| terrain::height(origin + DVec2::new(x as f64, z as f64), seed))
         });
 
         let highest = heights.iter().flatten().copied().max().unwrap_or(0);
@@ -79,7 +55,6 @@ impl ChunkColumn {
         0
     }
 
-    #[allow(unused)]
     pub(super) fn solid(&self, block: IVec3) -> bool {
         let x = block.x as usize;
         let y = block.y as usize;
@@ -87,7 +62,6 @@ impl ChunkColumn {
         self.block_mask(y / SECTION_SIZE, x, z) & (1 << (y % SECTION_SIZE)) != 0
     }
 
-    #[allow(unused)]
     pub(super) fn set_block(&mut self, block: IVec3, solid: bool) -> bool {
         if self.solid(block) == solid {
             return false;
