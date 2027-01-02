@@ -10,7 +10,7 @@ use wgpu::{
 };
 use winit::{dpi::PhysicalSize, window::Window};
 
-pub(super) const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32Float;
+pub(super) const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth24PlusStencil8;
 const MAX_SURFACE_SIZE: u32 = 2048;
 
 pub(super) struct RenderSurface {
@@ -181,7 +181,10 @@ impl RenderSurface {
                         load: LoadOp::Clear(1.0),
                         store: StoreOp::Store,
                     }),
-                    stencil_ops: None,
+                    stencil_ops: Some(Operations {
+                        load: LoadOp::Clear(0),
+                        store: StoreOp::Discard,
+                    }),
                 }),
                 occlusion_query_set: None,
                 timestamp_writes: None,

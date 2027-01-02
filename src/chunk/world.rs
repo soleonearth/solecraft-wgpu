@@ -1,11 +1,10 @@
 use glam::{IVec2, IVec3};
 
-use crate::{
-    chunk::{
-        FACE_DIRECTIONS, MAX_SECTIONS_PER_COLUMN, SECTION_SIZE, column::ChunkColumn,
-        meshing::build_section_mesh,
-    },
-    mesh::MeshData,
+use crate::mesh::SectionMeshData;
+
+use super::{
+    Block, FACE_DIRECTIONS, MAX_SECTIONS_PER_COLUMN, SECTION_SIZE, column::ChunkColumn,
+    meshing::build_section_mesh,
 };
 
 const COLUMN_NEIGHBORS: [IVec2; 4] = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
@@ -77,28 +76,30 @@ impl World {
         changed
     }
 
-    pub fn section_mesh(&self, section: SectionKey) -> MeshData {
+    pub fn section_mesh(&self, section: SectionKey) -> SectionMeshData {
         build_section_mesh(self, self.column_coords(section.column), section.level)
     }
 
-    pub fn is_solid(&self, block: IVec3) -> bool {
-        self.voxel_location(block)
-            .is_some_and(|(section, local)| self.columns[section.column].solid(local))
+    pub fn block(&self, position: IVec3) -> Block {
+        self.voxel_location(position)
+            .map_or(Block::Air, |(section, local)| {
+                self.columns[section.column].block(local)
+            })
     }
 
-    pub fn set_block(&mut self, block: IVec3, solid: bool) -> Vec<SectionKey> {
-        let Some((section, local)) = self.voxel_location(block) else {
+    pub fn set_block(&mut self, position: IVec3, block: Block) -> Vec<SectionKey> {
+        let Some((section, local)) = self.voxel_location(position) else {
             return Vec::new();
         };
-        if !self.columns[section.column].set_block(local, solid) {
+        if !self.columns[section.column].set_block(local, block) {
             return Vec::new();
         }
 
         let mut affected = vec![section];
         for direction in FACE_DIRECTIONS {
-            if let Some((neighbor, local)) = self.voxel_location(block + direction)
+            if let Some((neighbor, local)) = self.voxel_location(position + direction)
                 && neighbor != section
-                && self.columns[neighbor.column].solid(local)
+                && self.columns[neighbor.column].block(local) != Block::Air
             {
                 affected.push(neighbor);
             }

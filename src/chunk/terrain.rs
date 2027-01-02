@@ -2,7 +2,7 @@ use std::f64::consts::FRAC_1_SQRT_2;
 
 use glam::DVec2;
 
-use crate::chunk::COLUMN_HEIGHT;
+use super::COLUMN_HEIGHT;
 
 const OCTAVES: [(f64, f64); 4] = [(128.0, 40.0), (64.0, 18.0), (32.0, 8.0), (16.0, 3.0)];
 const SEED_STEP: u64 = 0x9e37_79b9_7f4a_7c15;

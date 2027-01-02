@@ -30,7 +30,7 @@ impl World {
         let mut previous = None;
 
         loop {
-            if self.is_solid(block) {
+            if self.block(block).is_solid() {
                 return Some((block, previous));
             }
 

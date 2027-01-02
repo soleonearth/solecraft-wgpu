@@ -11,7 +11,7 @@ use winit::{dpi::PhysicalSize, window::Window};
 use crate::chunk::{SectionKey, World};
 
 use self::{
-    mesh::{ColumnMeshes, Mesh},
+    mesh::{ColumnMeshes, SectionMeshes},
     pipeline::ChunkPipeline,
     surface::RenderSurface,
 };
@@ -63,7 +63,7 @@ impl Renderer {
     ) {
         for section in sections {
             self.meshes[section.column][section.level] =
-                Mesh::upload(&self.surface.device, world.section_mesh(section));
+                SectionMeshes::upload(&self.surface.device, world.section_mesh(section));
         }
     }
 
@@ -80,5 +80,7 @@ fn upload_meshes(device: &wgpu::Device, world: &World) -> Box<[ColumnMeshes]> {
 }
 
 fn upload_column(device: &wgpu::Device, world: &World, column: usize) -> ColumnMeshes {
-    array::from_fn(|level| Mesh::upload(device, world.section_mesh(SectionKey { column, level })))
+    array::from_fn(|level| {
+        SectionMeshes::upload(device, world.section_mesh(SectionKey { column, level }))
+    })
 }

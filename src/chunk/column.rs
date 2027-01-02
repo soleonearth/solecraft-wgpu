@@ -2,9 +2,9 @@ use std::array;
 
 use glam::{DVec2, IVec2, IVec3};
 
-use super::{MAX_SECTIONS_PER_COLUMN, SECTION_SIZE, terrain};
+use super::{Block, MAX_SECTIONS_PER_COLUMN, SEA_LEVEL, SECTION_SIZE, terrain};
 
-type SectionBlocks = [[u16; SECTION_SIZE]; SECTION_SIZE];
+type SectionBlocks = [[[Block; SECTION_SIZE]; SECTION_SIZE]; SECTION_SIZE];
 
 pub struct ChunkColumn {
     pub sections: [Option<Box<SectionBlocks>>; MAX_SECTIONS_PER_COLUMN],
@@ -17,15 +17,32 @@ impl ChunkColumn {
             array::from_fn(|x| terrain::height(origin + DVec2::new(x as f64, z as f64), seed))
         });
 
-        let highest = heights.iter().flatten().copied().max().unwrap_or(0);
+        let highest = heights
+            .iter()
+            .flatten()
+            .copied()
+            .max()
+            .unwrap_or(0)
+            .max(SEA_LEVEL);
 
         let sections = array::from_fn(|level| {
             let bottom = (level * SECTION_SIZE) as i32;
             (highest > bottom).then(|| {
                 Box::new(heights.map(|row| {
                     row.map(|height| {
-                        let filled = (height - bottom).clamp(0, SECTION_SIZE as i32);
-                        ((1_u32 << filled) - 1) as u16
+                        let surface_y = height - 1;
+                        array::from_fn(|y| {
+                            let y = bottom + y as i32;
+                            if y < surface_y {
+                                Block::Dirt
+                            } else if y == surface_y {
+                                Block::Grass
+                            } else if y < SEA_LEVEL {
+                                Block::Water
+                            } else {
+                                Block::Air
+                            }
+                        })
                     })
                 }))
             })
@@ -38,45 +55,41 @@ impl ChunkColumn {
         self.sections[level].is_some()
     }
 
-    pub(super) fn block_mask(&self, level: usize, x: usize, z: usize) -> u16 {
+    pub(super) fn blocks(&self, level: usize, x: usize, z: usize) -> &[Block; SECTION_SIZE] {
         self.sections
             .get(level)
             .and_then(Option::as_deref)
-            .map_or(0, |blocks| blocks[z][x])
+            .map_or(&[Block::Air; SECTION_SIZE], |blocks| &blocks[z][x])
     }
 
     pub(super) fn height(&self, x: usize, z: usize) -> i32 {
         for level in (0..MAX_SECTIONS_PER_COLUMN).rev() {
-            let mask = self.block_mask(level, x, z);
-            if mask != 0 {
-                return (level * SECTION_SIZE) as i32 + (u16::BITS - mask.leading_zeros()) as i32;
+            if let Some(y) = self
+                .blocks(level, x, z)
+                .iter()
+                .rposition(|block| block.is_solid())
+            {
+                return (level * SECTION_SIZE + y + 1) as i32;
             }
         }
         0
     }
 
-    pub(super) fn solid(&self, block: IVec3) -> bool {
-        let x = block.x as usize;
-        let y = block.y as usize;
-        let z = block.z as usize;
-        self.block_mask(y / SECTION_SIZE, x, z) & (1 << (y % SECTION_SIZE)) != 0
+    pub(super) fn block(&self, position: IVec3) -> Block {
+        let y = position.y as usize;
+        self.blocks(y / SECTION_SIZE, position.x as usize, position.z as usize)[y % SECTION_SIZE]
     }
 
-    pub(super) fn set_block(&mut self, block: IVec3, solid: bool) -> bool {
-        if self.solid(block) == solid {
+    pub(super) fn set_block(&mut self, position: IVec3, block: Block) -> bool {
+        if self.block(position) == block {
             return false;
         }
 
-        let y = block.y as usize;
-        let blocks = self.sections[y / SECTION_SIZE]
-            .get_or_insert_with(|| Box::new([[0; SECTION_SIZE]; SECTION_SIZE]));
-        let mask = &mut blocks[block.z as usize][block.x as usize];
-        let bit = 1 << (y % SECTION_SIZE);
-        if solid {
-            *mask |= bit;
-        } else {
-            *mask &= !bit;
-        }
+        let y = position.y as usize;
+        let blocks = self.sections[y / SECTION_SIZE].get_or_insert_with(|| {
+            Box::new([[[Block::Air; SECTION_SIZE]; SECTION_SIZE]; SECTION_SIZE])
+        });
+        blocks[position.z as usize][position.x as usize][y % SECTION_SIZE] = block;
         true
     }
 }

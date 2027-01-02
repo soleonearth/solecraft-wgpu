@@ -6,16 +6,30 @@ use wgpu::{
 
 use crate::{
     chunk::MAX_SECTIONS_PER_COLUMN,
-    mesh::{MeshData, Vertex},
+    mesh::{MeshData, SectionMeshData, Vertex},
 };
 
-pub(super) type ColumnMeshes = [Option<Mesh>; MAX_SECTIONS_PER_COLUMN];
+pub(super) type ColumnMeshes = [SectionMeshes; MAX_SECTIONS_PER_COLUMN];
 
 pub(super) const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
     array_stride: size_of::<Vertex>() as u64,
     step_mode: VertexStepMode::Vertex,
-    attributes: &vertex_attr_array![0 => Float32x3, 1 => Float32x3],
+    attributes: &vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Unorm8x4],
 };
+
+pub(super) struct SectionMeshes {
+    pub opaque: Option<Mesh>,
+    pub water: Option<Mesh>,
+}
+
+impl SectionMeshes {
+    pub fn upload(device: &Device, data: SectionMeshData) -> Self {
+        Self {
+            opaque: Mesh::upload(device, data.opaque),
+            water: Mesh::upload(device, data.water),
+        }
+    }
+}
 
 pub(super) struct Mesh {
     vertex_buffer: Buffer,
@@ -24,7 +38,7 @@ pub(super) struct Mesh {
 }
 
 impl Mesh {
-    pub fn upload(device: &Device, data: MeshData) -> Option<Self> {
+    fn upload(device: &Device, data: MeshData) -> Option<Self> {
         if data.indices.is_empty() {
             return None;
         }

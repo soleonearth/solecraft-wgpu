@@ -5,7 +5,7 @@ use winit::{dpi::PhysicalSize, keyboard::KeyCode, window::Window};
 
 use crate::{
     camera::{Camera, CameraController},
-    chunk::{COLUMN_HEIGHT, SECTION_SIZE, World},
+    chunk::{Block, COLUMN_HEIGHT, SEA_LEVEL, SECTION_SIZE, World},
     render::Renderer,
 };
 
@@ -30,10 +30,10 @@ impl State {
         let world_height = COLUMN_HEIGHT as f32;
         let world_width = world.width_blocks() as f32;
         let spawn_block = IVec2::splat(SECTION_SIZE as i32 / 2);
-        let terrain_y = world.height_at(spawn_block).unwrap_or(0) as f32;
+        let surface_y = world.height_at(spawn_block).unwrap_or(0).max(SEA_LEVEL) as f32;
         let eye = Vec3::new(
             spawn_block.x as f32 + 0.5,
-            terrain_y + CAMERA_CLEARANCE,
+            surface_y + CAMERA_CLEARANCE,
             spawn_block.y as f32 + 0.5,
         );
 
@@ -93,10 +93,11 @@ impl State {
         else {
             return;
         };
-        let block = if place { adjacent } else { Some(hit) };
+        let position = if place { adjacent } else { Some(hit) };
 
-        if let Some(block) = block {
-            let sections = self.world.set_block(block, place);
+        if let Some(position) = position {
+            let block = if place { Block::Dirt } else { Block::Air };
+            let sections = self.world.set_block(position, block);
             self.renderer.update_sections(&self.world, sections);
         }
     }
