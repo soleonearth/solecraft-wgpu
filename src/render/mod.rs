@@ -3,36 +3,35 @@ mod pipeline;
 mod surface;
 mod uniforms;
 
-use std::sync::Arc;
+use std::{array, sync::Arc};
 
 use glam::Mat4;
 use winit::{dpi::PhysicalSize, window::Window};
 
-use crate::chunk::ChunkColumn;
+use crate::chunk::{SectionKey, World};
 
-use self::{mesh::Mesh, pipeline::ChunkPipeline, surface::RenderSurface};
+use self::{
+    mesh::{ColumnMeshes, Mesh},
+    pipeline::ChunkPipeline,
+    surface::RenderSurface,
+};
 
 pub struct Renderer {
     surface: RenderSurface,
     pipeline: ChunkPipeline,
-    meshes: Vec<Option<Mesh>>,
+    meshes: Box<[ColumnMeshes]>,
 }
 
 impl Renderer {
     pub async fn new(
         window: Arc<Window>,
         size: PhysicalSize<u32>,
-        column: &ChunkColumn,
+        world: &World,
         view_proj: Mat4,
     ) -> anyhow::Result<Self> {
         let surface = RenderSurface::new(window, size).await?;
-        let pipeline = ChunkPipeline::new(
-            &surface.device,
-            surface.format(),
-            view_proj,
-            column.section_count(),
-        );
-        let meshes = upload_meshes(&surface.device, column);
+        let pipeline = ChunkPipeline::new(&surface.device, surface.format(), view_proj);
+        let meshes = upload_meshes(&surface.device, world);
 
         Ok(Self {
             surface,
@@ -49,23 +48,18 @@ impl Renderer {
         self.pipeline.update_camera(&self.surface.queue, view_proj);
     }
 
-    pub fn rebuild_chunk(&mut self, column: &ChunkColumn) {
-        if column.section_count() != self.meshes.len() {
-            self.pipeline
-                .resize_sections(&self.surface.device, column.section_count());
-        }
-        self.meshes = upload_meshes(&self.surface.device, column);
-    }
-
     pub fn render(&self) -> anyhow::Result<()> {
         self.surface
             .render(|pass| self.pipeline.draw(pass, &self.meshes))
     }
 }
 
-fn upload_meshes(device: &wgpu::Device, column: &ChunkColumn) -> Vec<Option<Mesh>> {
-    column
-        .meshes()
-        .map(|data| Mesh::upload(device, data))
+fn upload_meshes(device: &wgpu::Device, world: &World) -> Box<[ColumnMeshes]> {
+    (0..world.column_count())
+        .map(|column| {
+            array::from_fn(|level| {
+                Mesh::upload(device, world.section_mesh(SectionKey { column, level }))
+            })
+        })
         .collect()
 }

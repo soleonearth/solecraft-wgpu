@@ -4,7 +4,12 @@ use wgpu::{
     vertex_attr_array,
 };
 
-use crate::mesh::{MeshData, Vertex};
+use crate::{
+    chunk::MAX_SECTIONS_PER_COLUMN,
+    mesh::{MeshData, Vertex},
+};
+
+pub(super) type ColumnMeshes = [Option<Mesh>; MAX_SECTIONS_PER_COLUMN];
 
 pub(super) const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
     array_stride: size_of::<Vertex>() as u64,

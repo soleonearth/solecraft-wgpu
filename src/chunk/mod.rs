@@ -1,6 +1,19 @@
 mod column;
 mod meshing;
-mod section;
+mod world;
 
-pub use column::ChunkColumn;
-pub use section::SECTION_SIZE;
+use glam::IVec3;
+pub use world::{SectionKey, World};
+
+pub const SECTION_SIZE: usize = 16;
+pub const MAX_SECTIONS_PER_COLUMN: usize = 16;
+pub const COLUMN_HEIGHT: usize = MAX_SECTIONS_PER_COLUMN * SECTION_SIZE;
+
+const FACE_DIRECTIONS: [IVec3; 6] = [
+    IVec3::X,
+    IVec3::NEG_X,
+    IVec3::Y,
+    IVec3::NEG_Y,
+    IVec3::Z,
+    IVec3::NEG_Z,
+];

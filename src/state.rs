@@ -1,17 +1,22 @@
 use std::sync::Arc;
 
-use glam::{Vec2, Vec3};
+use glam::{IVec2, Vec2, Vec3};
 use winit::{dpi::PhysicalSize, keyboard::KeyCode, window::Window};
 
 use crate::{
     camera::{Camera, CameraController},
-    chunk::{ChunkColumn, SECTION_SIZE},
+    chunk::{COLUMN_HEIGHT, SECTION_SIZE, World},
     render::Renderer,
 };
 
+const WORLD_RADIUS: u32 = 16;
+const WORLD_SEED: u64 = 42;
+const CAMERA_CLEARANCE: f32 = 3.0;
+
 pub struct State {
     pub window: Arc<Window>,
-    chunk: ChunkColumn,
+    #[allow(unused)]
+    world: World,
     camera: Camera,
     camera_controller: CameraController,
     renderer: Renderer,
@@ -21,19 +26,25 @@ impl State {
     pub async fn new(window: Arc<Window>) -> anyhow::Result<Self> {
         let size = window.inner_size();
 
-        let chunk = ChunkColumn::new(16);
-        let section_size = SECTION_SIZE as f32;
-        let chunk_height = chunk.sections.len() as f32 * section_size;
-        let chunk_center = Vec3::new(section_size / 2.0, chunk_height / 2.0, section_size / 2.0);
+        let world = World::new(WORLD_RADIUS, WORLD_SEED);
+        let world_height = COLUMN_HEIGHT as f32;
+        let world_width = world.width_blocks() as f32;
+        let spawn_block = IVec2::splat(SECTION_SIZE as i32 / 2);
+        let terrain_y = world.height_at(spawn_block).unwrap_or(0) as f32;
+        let eye = Vec3::new(
+            spawn_block.x as f32 + 0.5,
+            terrain_y + CAMERA_CLEARANCE,
+            spawn_block.y as f32 + 0.5,
+        );
 
         let camera = Camera {
-            eye: chunk_center + Vec3::new(chunk_height, 0.0, chunk_height),
-            target: chunk_center,
+            eye,
+            target: eye + Vec3::new(-1.0, -0.2, -1.0),
             up: Vec3::Y,
-            aspect_ratio: size.width as f32 / size.height as f32,
+            aspect_ratio: size.width.max(1) as f32 / size.height.max(1) as f32,
             fovy: 45.0,
             znear: 0.1,
-            zfar: chunk_height * 3.0,
+            zfar: world_width.max(world_height) * 3.0,
         };
 
         let camera_controller = CameraController::new(20.0, 0.002, &camera);
@@ -41,14 +52,14 @@ impl State {
         let renderer = Renderer::new(
             window.clone(),
             size,
-            &chunk,
+            &world,
             camera.view_projection_matrix(),
         )
         .await?;
 
         Ok(Self {
             window,
-            chunk,
+            world,
             camera,
             camera_controller,
             renderer,
@@ -68,11 +79,6 @@ impl State {
 
     pub fn handle_key(&mut self, code: KeyCode, is_pressed: bool) {
         self.camera_controller.handle_key(code, is_pressed);
-
-        if code == KeyCode::KeyR && is_pressed {
-            self.chunk.regenerate();
-            self.renderer.rebuild_chunk(&self.chunk);
-        }
     }
 
     pub fn handle_mouse(&mut self, delta: Vec2) {
