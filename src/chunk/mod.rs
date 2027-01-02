@@ -1,6 +1,7 @@
 mod block;
 mod column;
 mod meshing;
+mod occlusion;
 mod raycast;
 mod terrain;
 mod world;

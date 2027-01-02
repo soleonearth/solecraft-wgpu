@@ -3,8 +3,7 @@ use glam::{IVec2, IVec3};
 use crate::mesh::SectionMeshData;
 
 use super::{
-    Block, FACE_DIRECTIONS, MAX_SECTIONS_PER_COLUMN, SECTION_SIZE, column::ChunkColumn,
-    meshing::build_section_mesh,
+    Block, MAX_SECTIONS_PER_COLUMN, SECTION_SIZE, column::ChunkColumn, meshing::build_section_mesh,
 };
 
 const COLUMN_NEIGHBORS: [IVec2; 4] = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
@@ -91,17 +90,30 @@ impl World {
         let Some((section, local)) = self.voxel_location(position) else {
             return Vec::new();
         };
-        if !self.columns[section.column].set_block(local, block) {
+        let Some(previous) = self.columns[section.column].set_block(local, block) else {
             return Vec::new();
-        }
+        };
 
+        let occlusion_changed = previous.is_solid() != block.is_solid();
         let mut affected = vec![section];
-        for direction in FACE_DIRECTIONS {
-            if let Some((neighbor, local)) = self.voxel_location(position + direction)
-                && neighbor != section
-                && self.columns[neighbor.column].block(local) != Block::Air
-            {
-                affected.push(neighbor);
+        for z in -1..=1 {
+            for y in -1..=1 {
+                for x in -1..1 {
+                    let offset = IVec3::new(x, y, z);
+                    let Some((neighbor, local)) = self.voxel_location(position + offset) else {
+                        continue;
+                    };
+                    if affected.contains(&neighbor) {
+                        continue;
+                    }
+                    let adjacent = self.columns[neighbor.column].block(local);
+                    let shares_face = x.abs() + y.abs() + z.abs() == 1;
+                    if (shares_face && adjacent != Block::Air)
+                        || (occlusion_changed && adjacent.is_solid())
+                    {
+                        affected.push(neighbor);
+                    }
+                }
             }
         }
         affected

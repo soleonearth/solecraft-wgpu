@@ -14,7 +14,7 @@ pub(super) type ColumnMeshes = [SectionMeshes; MAX_SECTIONS_PER_COLUMN];
 pub(super) const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
     array_stride: size_of::<Vertex>() as u64,
     step_mode: VertexStepMode::Vertex,
-    attributes: &vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Unorm8x4],
+    attributes: &vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Unorm8x4, 3 => Float32],
 };
 
 pub(super) struct SectionMeshes {

@@ -80,9 +80,10 @@ impl ChunkColumn {
         self.blocks(y / SECTION_SIZE, position.x as usize, position.z as usize)[y % SECTION_SIZE]
     }
 
-    pub(super) fn set_block(&mut self, position: IVec3, block: Block) -> bool {
-        if self.block(position) == block {
-            return false;
+    pub(super) fn set_block(&mut self, position: IVec3, block: Block) -> Option<Block> {
+        let previous = self.block(position);
+        if previous == block {
+            return None;
         }
 
         let y = position.y as usize;
@@ -90,6 +91,6 @@ impl ChunkColumn {
             Box::new([[[Block::Air; SECTION_SIZE]; SECTION_SIZE]; SECTION_SIZE])
         });
         blocks[position.z as usize][position.x as usize][y % SECTION_SIZE] = block;
-        true
+        Some(previous)
     }
 }

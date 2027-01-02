@@ -12,6 +12,7 @@ struct VertexInput {
     @location(0) local_position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) color: vec4<f32>,
+    @location(3) ambient_occlusion: f32,
 }
 
 struct VertexOutput {
@@ -29,7 +30,8 @@ fn vs_main(model: VertexInput) -> VertexOutput {
     let ambient = 0.3;
     let diffuse = max(dot(normal, light_dir), 0.0);
 
-    let lighting = ambient + (1.0 - ambient) * diffuse;
+    let occlusion = mix(0.55, 1.0, model.ambient_occlusion);
+    let lighting = (ambient + (1.0 - ambient) * diffuse) * occlusion;
 
     out.color = vec4<f32>(model.color.rgb * lighting, model.color.a);
 

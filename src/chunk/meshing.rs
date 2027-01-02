@@ -1,10 +1,13 @@
 use std::array;
 
-use glam::IVec2;
+use glam::{IVec2, IVec3};
 
 use crate::mesh::{MeshData, SectionMeshData, Vertex};
 
-use super::{Block, FACE_DIRECTIONS, SECTION_SIZE, World};
+use super::{
+    Block, FACE_DIRECTIONS, SECTION_SIZE, World,
+    occlusion::{FULL_LIGHT, SectionNeighbors},
+};
 
 const SIDE_FACES: [(usize, IVec2); 4] = [
     (0, IVec2::X),
@@ -15,50 +18,26 @@ const SIDE_FACES: [(usize, IVec2); 4] = [
 const TOP_FACE: usize = 2;
 const BOTTOM_FACE: usize = 3;
 
-const FACE_CORNERS: [[[f32; 3]; 4]; 6] = [
+const FACE_CORNERS: [[[i32; 3]; 4]; 6] = [
     // +X
-    [
-        [1.0, 0.0, 0.0],
-        [1.0, 1.0, 0.0],
-        [1.0, 1.0, 1.0],
-        [1.0, 0.0, 1.0],
-    ],
+    [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]],
     // -X
-    [
-        [0.0, 0.0, 1.0],
-        [0.0, 1.0, 1.0],
-        [0.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0],
-    ],
+    [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]],
     // +Y
-    [
-        [0.0, 1.0, 1.0],
-        [1.0, 1.0, 1.0],
-        [1.0, 1.0, 0.0],
-        [0.0, 1.0, 0.0],
-    ],
+    [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]],
     // -Y
-    [
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [1.0, 0.0, 1.0],
-        [0.0, 0.0, 1.0],
-    ],
+    [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]],
     // +Z
-    [
-        [1.0, 0.0, 1.0],
-        [1.0, 1.0, 1.0],
-        [0.0, 1.0, 1.0],
-        [0.0, 0.0, 1.0],
-    ],
+    [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]],
     // -Z
-    [
-        [0.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [1.0, 1.0, 0.0],
-        [1.0, 0.0, 0.0],
-    ],
+    [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]],
 ];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct VisibleFace {
+    block: Block,
+    light: [u8; 4],
+}
 
 #[derive(Default)]
 struct MeshBuilder {
@@ -67,23 +46,30 @@ struct MeshBuilder {
 }
 
 impl MeshBuilder {
-    fn add_face(&mut self, face: usize, origin: [i32; 3], size: [i32; 3], block: Block) {
+    fn add_face(&mut self, face: usize, origin: IVec3, size: IVec3, surface: VisibleFace) {
         let base = self.vertices.len() as u32;
         let normal = FACE_DIRECTIONS[face].as_vec3().to_array();
-        let color = block.color();
+        let color = surface.block.color();
 
-        self.vertices
-            .extend(FACE_CORNERS[face].map(|corner| Vertex {
-                position: [
-                    origin[0] as f32 + corner[0] * size[0] as f32,
-                    origin[1] as f32 + corner[1] * size[1] as f32,
-                    origin[2] as f32 + corner[2] * size[2] as f32,
-                ],
+        for (corner, light) in FACE_CORNERS[face].into_iter().zip(surface.light) {
+            self.vertices.push(Vertex {
+                position: (origin + IVec3::from_array(corner) * size)
+                    .as_vec3()
+                    .to_array(),
                 normal,
                 color,
-            }));
-        self.indices
-            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+                ambient_occlusion: f32::from(light) / 3.0,
+            });
+        }
+
+        // Flip the diagonal to reduce interpolation artifacts in the corner shading
+        let [a, b, c, d] = surface.light;
+        let triangles = if a + c > b + d {
+            [0, 1, 3, 1, 2, 3]
+        } else {
+            [0, 1, 2, 0, 2, 3]
+        };
+        self.indices.extend(triangles.map(|index| base + index))
     }
 
     fn finish(self) -> MeshData {
@@ -104,33 +90,50 @@ impl SectionMeshBuilder {
     fn add_runs(
         &mut self,
         face: usize,
-        origin: [i32; 3],
+        origin: IVec3,
         axis: usize,
-        faces: [Block; SECTION_SIZE],
+        blocks: [Block; SECTION_SIZE],
+        neighbors: &SectionNeighbors<'_>,
     ) {
+        if blocks == [Block::Air; SECTION_SIZE] {
+            return;
+        }
+
+        let faces: [VisibleFace; SECTION_SIZE] = array::from_fn(|index| {
+            let block = blocks[index];
+            let light = if block.is_solid() {
+                let mut position = origin;
+                position[axis] += index as i32;
+                neighbors.face_light(position, face, FACE_CORNERS[face])
+            } else {
+                FULL_LIGHT
+            };
+            VisibleFace { block, light }
+        });
+
         let mut start = 0;
         while start < SECTION_SIZE {
-            let block = faces[start];
-            if block == Block::Air {
+            let surface = faces[start];
+            if surface.block == Block::Air {
                 start += 1;
                 continue;
             }
 
             let mut end = start + 1;
-            while end < SECTION_SIZE && faces[end] == block {
+            while end < SECTION_SIZE && faces[end] == surface {
                 end += 1;
             }
 
             let mut position = origin;
             position[axis] += start as i32;
-            let mut size = [1; 3];
+            let mut size = IVec3::ONE;
             size[axis] = (end - start) as i32;
-            let mesh = if block == Block::Water {
+            let mesh = if surface.block == Block::Water {
                 &mut self.water
             } else {
                 &mut self.opaque
             };
-            mesh.add_face(face, position, size, block);
+            mesh.add_face(face, position, size, surface);
             start = end;
         }
     }
@@ -150,8 +153,8 @@ pub(super) fn build_section_mesh(world: &World, coords: IVec2, level: usize) -> 
         return SectionMeshData::default();
     }
 
-    let neighbors =
-        SIDE_FACES.map(|(face, direction)| (face, direction, world.column(coords + direction)));
+    let neighbors = SectionNeighbors::new(world, coords, level);
+    let sides = SIDE_FACES.map(|(face, direction)| (face, direction, neighbors.column(direction)));
 
     let below = level.checked_sub(1);
     let section_size = IVec2::splat(SECTION_SIZE as i32);
@@ -182,7 +185,7 @@ pub(super) fn build_section_mesh(world: &World, coords: IVec2, level: usize) -> 
                 }
             }
 
-            for &(face, direction, neighbor) in &neighbors {
+            for &(face, direction, neighbor) in &sides {
                 let local = IVec2::new(x as i32, z as i32) + direction;
                 let wrapped = local.rem_euclid(section_size);
                 let source = if local == wrapped {
@@ -199,14 +202,20 @@ pub(super) fn build_section_mesh(world: &World, coords: IVec2, level: usize) -> 
                 }
 
                 let faces = array::from_fn(|y| visible_face(blocks[y], adjacent[y]));
-                mesh.add_runs(face, [x as i32, 0, z as i32], 1, faces);
+                mesh.add_runs(
+                    face,
+                    IVec3::new(x as i32, 0, z as i32),
+                    1,
+                    faces,
+                    &neighbors,
+                );
             }
         }
 
         for y in 0..SECTION_SIZE {
-            let origin = [0, y as i32, z as i32];
-            mesh.add_runs(TOP_FACE, origin, 0, top[y]);
-            mesh.add_runs(BOTTOM_FACE, origin, 0, bottom[y]);
+            let origin = IVec3::new(0, y as i32, z as i32);
+            mesh.add_runs(TOP_FACE, origin, 0, top[y], &neighbors);
+            mesh.add_runs(BOTTOM_FACE, origin, 0, bottom[y], &neighbors);
         }
     }
 

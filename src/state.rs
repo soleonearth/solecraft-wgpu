@@ -9,7 +9,7 @@ use crate::{
     render::Renderer,
 };
 
-const WORLD_RADIUS: u32 = 16;
+const WORLD_RADIUS: u32 = 32;
 const WORLD_SEED: u64 = 42;
 const CAMERA_CLEARANCE: f32 = 3.0;
 const BLOCK_EDIT_REACH: f32 = 8.0;
