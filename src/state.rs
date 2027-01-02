@@ -12,6 +12,7 @@ use crate::{
 const WORLD_RADIUS: u32 = 16;
 const WORLD_SEED: u64 = 42;
 const CAMERA_CLEARANCE: f32 = 3.0;
+const BLOCK_EDIT_REACH: f32 = 8.0;
 
 pub struct State {
     pub window: Arc<Window>,
@@ -83,6 +84,22 @@ impl State {
 
     pub fn handle_mouse(&mut self, delta: Vec2) {
         self.camera_controller.handle_mouse(delta);
+    }
+
+    pub fn edit_block(&mut self, place: bool) {
+        let direction = self.camera.target - self.camera.eye;
+        let Some((hit, adjacent)) =
+            self.world
+                .raycast(self.camera.eye, direction, BLOCK_EDIT_REACH)
+        else {
+            return;
+        };
+        let block = if place { adjacent } else { Some(hit) };
+
+        if let Some(block) = block {
+            let sections = self.world.set_block(block, place);
+            self.renderer.update_sections(&self.world, sections);
+        }
     }
 
     pub fn update(&mut self, dt: f32) {

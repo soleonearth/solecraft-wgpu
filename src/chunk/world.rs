@@ -49,7 +49,11 @@ impl World {
         build_section_mesh(self, self.column_coords(section.column), section.level)
     }
 
-    #[allow(unused)]
+    pub fn is_solid(&self, block: IVec3) -> bool {
+        self.voxel_location(block)
+            .is_some_and(|(section, local)| self.columns[section.column].solid(local))
+    }
+
     pub fn set_block(&mut self, block: IVec3, solid: bool) -> Vec<SectionKey> {
         let Some((section, local)) = self.voxel_location(block) else {
             return Vec::new();
@@ -70,7 +74,6 @@ impl World {
         affected
     }
 
-    #[allow(unused)]
     fn voxel_location(&self, block: IVec3) -> Option<(SectionKey, IVec3)> {
         let level = usize::try_from(block.y).ok()? / SECTION_SIZE;
         if level >= MAX_SECTIONS_PER_COLUMN {

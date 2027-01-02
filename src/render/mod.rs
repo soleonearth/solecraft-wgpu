@@ -48,6 +48,17 @@ impl Renderer {
         self.pipeline.update_camera(&self.surface.queue, view_proj);
     }
 
+    pub fn update_sections(
+        &mut self,
+        world: &World,
+        sections: impl IntoIterator<Item = SectionKey>,
+    ) {
+        for section in sections {
+            self.meshes[section.column][section.level] =
+                Mesh::upload(&self.surface.device, world.section_mesh(section));
+        }
+    }
+
     pub fn render(&self) -> anyhow::Result<()> {
         self.surface
             .render(|pass| self.pipeline.draw(pass, &self.meshes))

@@ -199,6 +199,13 @@ impl ApplicationHandler<State> for App {
                 state.window.set_cursor_visible(false);
                 self.mouse_locked = true;
             }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: button @ (MouseButton::Left | MouseButton::Right),
+                ..
+            } if self.mouse_locked => {
+                state.edit_block(button == MouseButton::Right);
+            }
             _ => {}
         };
     }
